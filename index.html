@@ -270,6 +270,21 @@
             </div>
           </div>
 
+          <!-- ✅ NOVO: RESUMO GASTO POR CATEGORIA -->
+          <div style="height:14px"></div>
+          <div class="card" style="background:transparent;box-shadow:none;border:1px solid rgba(255,255,255,.06)">
+            <div class="hd">
+              <h2>Gasto por categoria</h2>
+              <div class="pill" id="pillCatTotal">Total: R$ 0,00</div>
+            </div>
+            <div class="bd">
+              <div id="catSummary" class="muted" style="font-size:13px;line-height:1.8"></div>
+              <div id="catSummaryEmpty" class="empty" style="display:none;margin-top:12px;">
+                Sem despesas no período selecionado.
+              </div>
+            </div>
+          </div>
+
           <div style="height:14px"></div>
 
           <div class="card" style="background:transparent;box-shadow:none;border:1px solid rgba(255,255,255,.06)">
@@ -518,6 +533,11 @@
     // charts
     catChart: $('catChart'),
     monthChart: $('monthChart'),
+
+    // ✅ resumo por categoria
+    catSummary: $('catSummary'),
+    catSummaryEmpty: $('catSummaryEmpty'),
+    pillCatTotal: $('pillCatTotal'),
   };
 
   // ===== Init defaults =====
@@ -732,7 +752,7 @@
     const n = labels.length || 1;
     const step = (w - 2*pad) / Math.max(1, n-1);
 
-    // area
+    // line
     ctx.beginPath();
     values.forEach((v, i) => {
       const x = pad + i*step;
@@ -772,7 +792,6 @@
   };
 
   function getFontForCanvas(){
-    // canvas precisa de uma fonte válida; usa fallback
     return 'ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial';
   }
   function crop(s, n){ return (s.length>n) ? s.slice(0,n-1)+'…' : s; }
@@ -807,7 +826,6 @@
   }
 
   function fmtDate(iso){
-    // yyyy-mm-dd -> dd/mm/yyyy
     if (!iso) return '—';
     const [y,m,d] = iso.split('-');
     if (!y||!m||!d) return iso;
@@ -887,7 +905,6 @@
     els.date.value = r.date || todayISO();
     els.type.value = r.type || 'out';
     if (!state.categories.includes(r.category)) {
-      // se a categoria foi removida, adiciona de volta para não perder dados
       state.categories.push(r.category);
       state.categories = [...new Set(state.categories)];
       renderCategorySelects();
@@ -896,7 +913,6 @@
     els.pay.value = r.pay || 'Pix';
     els.note.value = r.note || '';
     els.btnAdd.textContent = '✅ Salvar';
-    // rola para o topo do formulário em telas menores
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -928,7 +944,6 @@
   };
 
   const summarizeMonthlySaldo = () => {
-    // últimos 6 meses baseado nos dados totais, não só filtro
     const all = [...state.tx];
     if (!all.length) return { labels: [], values: [] };
 
@@ -967,6 +982,33 @@
 
     // chart 1: categories (only filtered)
     const cat = summarizeByCategory(rows);
+
+    // ✅ RESUMO TEXTUAL: gasto por categoria
+    const totalCat = cat.values.reduce((a,b)=>a+b,0);
+    els.pillCatTotal.textContent = `Total: ${moneyBR(totalCat)}`;
+
+    if (!cat.labels.length){
+      els.catSummaryEmpty.style.display = 'block';
+      els.catSummary.innerHTML = '';
+    } else {
+      els.catSummaryEmpty.style.display = 'none';
+      els.catSummary.innerHTML = cat.labels.map((name, i) => {
+        const v = cat.values[i] || 0;
+        const pct = totalCat > 0 ? (v / totalCat * 100) : 0;
+
+        return `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid rgba(255,255,255,.06);border-radius:12px;background:rgba(255,255,255,.02);margin-bottom:8px;">
+            <div style="display:flex;flex-direction:column;gap:2px;">
+              <div style="font-weight:800;color:rgba(229,231,235,.95)">${escapeHtml(name)}</div>
+              <div class="muted" style="font-size:12px">${pct.toFixed(1).replace('.',',')}% do total</div>
+            </div>
+            <div style="font-weight:900;white-space:nowrap">${moneyBR(v)}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // gráfico
     if (!cat.labels.length){
       drawBars(els.catChart, ['Sem dados'], [0], 'Use filtros para ver');
     } else {
@@ -1013,7 +1055,6 @@
 
   const safeCSV = (s) => {
     const t = String(s ?? '');
-    // remove ; and new lines for simplicity
     return '"' + t.replace(/"/g,'""').replace(/\n/g,' ').replace(/;/g,',') + '"';
   };
 
@@ -1031,13 +1072,11 @@
       { d: base+'12', desc:'Restaurante', type:'out', cat:'Lazer', amount: 95.00, pay:'Pix' },
     ];
 
-    // garantir categorias
     examples.forEach(e => {
       if (!state.categories.includes(e.cat)) state.categories.push(e.cat);
     });
     state.categories = [...new Set(state.categories)].sort((a,b)=>a.localeCompare(b,'pt-BR'));
 
-    // inserir tx
     examples.forEach(e => {
       state.tx.push({
         id: uid(),
@@ -1061,7 +1100,6 @@
     state = defaultState();
     save();
     resetForm();
-    // reset filters
     els.fMonth.value = monthKey(todayISO());
     els.fType.value = 'all';
     els.fCat.value = 'all';
@@ -1080,7 +1118,6 @@
   els.btnClear.addEventListener('click', clearAll);
   els.btnSeed.addEventListener('click', seed);
 
-  // Enter to add
   [els.desc, els.amount, els.note].forEach(el => el.addEventListener('keydown', (e)=>{
     if (e.key === 'Enter') addOrUpdate();
   }));
